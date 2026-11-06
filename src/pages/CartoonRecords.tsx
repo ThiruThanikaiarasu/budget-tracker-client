@@ -581,7 +581,8 @@ function TagStack({ members, open, onToggle, onOpen, monthCount, onOpenTag, acco
   accountTypes: Map<string, Account['type']>;
 }) {
   const tag = members[0].tagId!;
-  const out = members.filter((m) => m.type !== 'income').reduce((sum, m) => sum + m.amount, 0);
+  // Moves between your own accounts only change pockets, so they don't count as out.
+  const out = members.filter((m) => m.type === 'expense').reduce((sum, m) => sum + m.amount, 0);
   const inn = members.filter((m) => m.type === 'income').reduce((sum, m) => sum + m.amount, 0);
   const net = Math.round((out - inn) * 100) / 100;
   return (

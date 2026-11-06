@@ -11,7 +11,7 @@ interface TagSummary {
   /** Calendar month the group belongs to, "YYYY-MM". */
   month: string;
   count: number;
-  /** Expenses plus account transfers tagged with it. */
+  /** Expenses tagged with it (moves between your own accounts don't count). */
   out: number;
   /** Income tagged with it. */
   in: number;

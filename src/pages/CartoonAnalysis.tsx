@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, Treemap, XAxis, YAxis } from 'recharts';
 import useAnalysisStore, { type AnalysisItem, type MonthAnalysis } from '../store/analysisStore';
 import CartoonIcon from '../components/CartoonIcon';
 import { CartoonHead } from '../components/cartoon';
 import { renderCategoryIcon } from '../utils/categoryIcons';
 import { categoryKind, itemKind } from '../utils/cartoonKinds';
+import { CategoryInsightsView } from './CategoryInsights';
+import { brandOf } from '../utils/brands';
 import { deltaPct, formatQty, inr, inrExact, monthLabel, shiftMonth } from '../utils/analysisFormat';
 
 const LEAF = '#4CB86A';
@@ -95,12 +97,12 @@ export default function CartoonAnalysis() {
       <p className="an-basis">{basis === 'mine' ? 'Counting only your part of split bills: each item is divided between the people who share it.' : 'Counting the full amount of every bill, whoever pays for it.'}</p>
       {failed && !data && EMPTY('Could not load the analysis. Check the server and try again.')}
       {!data && !failed && <div className="an-skeleton" aria-busy>Counting your month…</div>}
-      {data && <AnalysisBody data={data} dimmed={loading} />}
+      {data && <AnalysisBody data={data} dimmed={loading} onMonth={setMonth} />}
     </div>
   );
 }
 
-function AnalysisBody({ data, dimmed }: { data: MonthAnalysis; dimmed: boolean }) {
+function AnalysisBody({ data, dimmed, onMonth }: { data: MonthAnalysis; dimmed: boolean; onMonth: (month: string) => void }) {
   const t = data.totals;
   const prev = data.prevTotals;
   const noted = data.merchants.filter((m) => m.noted);
@@ -122,7 +124,8 @@ function AnalysisBody({ data, dimmed }: { data: MonthAnalysis; dimmed: boolean }
       <div className="cartoon-tiles-4">
         <Tile tone="is-spend" kicker="Spent" icon="shopping" big={inr(t.spent)}
           delta={<Delta pct={deltaPct(t.spent, prev?.spent)} />}
-          sub={<>{t.bills} bills over {t.activeDays} days · avg {inr(t.avgBill)}</>} />
+          sub={<>{t.bills} bills over {t.activeDays} days · avg {inr(t.avgBill)}
+            {data.saved && data.saved.total > 0 && <><br /><b className="an-saved">+ {inr(data.saved.total)} put aside</b> ({data.saved.categories.map((c) => c.name).join(', ')}), not counted as spent</>}</>} />
         <Tile tone="is-plain" kicker="Bought" icon="groceries" big={inr(t.items)}
           sub={<>{t.itemLines} item lines{t.merchants > 0 ? ` from ${t.merchants} place${t.merchants === 1 ? '' : 's'}` : ''}</>} />
         <Tile tone="is-sun" kicker="Extras paid" icon="receipt" big={inr(t.fees)}
@@ -154,7 +157,7 @@ function AnalysisBody({ data, dimmed }: { data: MonthAnalysis; dimmed: boolean }
                 return (
                   <div key={m.name} className="an-merchant">
                     <div className="an-merchant-top">
-                      <span className="an-tile"><CartoonIcon kind="shopping" size={22} /></span>
+                      <span className="an-tile"><CartoonIcon kind={brandOf(m.name) ?? 'shopping'} size={22} /></span>
                       <b className="an-name">{m.name}</b>
                       {m.fees > 0 && <span className="an-chip is-warn">+{m.extrasPct.toFixed(m.extrasPct < 10 ? 1 : 0)}% extras</span>}
                       <b className="an-money">{inr(m.total)}</b>
@@ -218,6 +221,7 @@ function AnalysisBody({ data, dimmed }: { data: MonthAnalysis; dimmed: boolean }
         </Panel>
       </div>
 
+      <CategoryDive data={data} onMonth={onMonth} />
       <ItemsPanel data={data} />
       <MoneyMap data={data} />
 
@@ -254,6 +258,38 @@ function AnalysisBody({ data, dimmed }: { data: MonthAnalysis; dimmed: boolean }
         </Panel>
       </div>
     </div>
+  );
+}
+
+/**
+ * Pick a category, see its insights for the month in view: why it moved, where the money went,
+ * your price change, restock rhythm. The same view as Categories → tap a category.
+ */
+function CategoryDive({ data, onMonth }: { data: MonthAnalysis; onMonth: (month: string) => void }) {
+  const cats = data.categories.filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
+  const [picked, setPicked] = useState<string | null>(null);
+  // Keep the pick across months; start on the biggest category with a few different things in it
+  // (a transfer or rent is one line, with little to dig into).
+  const varied = cats.find((c) => data.items.filter((i) => i.categoryId === c.id).length >= 2);
+  const id = picked ?? (varied ?? cats[0])?.id;
+  const rowRef = useRef<HTMLDivElement>(null);
+  // The picked chip may sit past the edge of the scrolling row: bring it into view.
+  useEffect(() => {
+    rowRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [id]);
+  if (!id) return null;
+  return (
+    <Panel title="Dig into a category" hint="Why it changed, where it went, prices and restocks" wide>
+      <div ref={rowRef} className="an-dive-chips no-scrollbar" role="tablist" aria-label="Category">
+        {cats.map((c) => (
+          <button key={c.id} type="button" role="tab" aria-selected={c.id === id}
+            className={`cartoon-chip ${c.id === id ? 'is-on' : ''}`} onClick={() => setPicked(c.id)}>
+            <CartoonIcon kind={categoryKind(c.icon, c.name)} size={22} />{c.name}<small>{inr(c.total)}</small>
+          </button>
+        ))}
+      </div>
+      <CategoryInsightsView key={id} id={id} month={data.month} onMonth={onMonth} embedded />
+    </Panel>
   );
 }
 

@@ -10,11 +10,16 @@ export const canDownloadAttr = typeof HTMLAnchorElement !== 'undefined' && 'down
 
 export const nextPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
-/** Photographs each `.bill-page` inside `stage` (A4, drawn off-screen) into one PDF. */
-export async function renderPdf(stage: HTMLElement | null, fileName: string): Promise<File> {
+/**
+ * Photographs each `.bill-page` inside the stage (A4, drawn off-screen) into one PDF. `stage` is
+ * read after the next paint, since a stage mounted by the click that asks for the PDF isn't there yet.
+ */
+export async function renderPdf(stage: () => HTMLElement | null, fileName: string): Promise<File> {
   await nextPaint(); // the off-screen pages render first
   if (document.fonts?.ready) await document.fonts.ready;
-  const nodes = Array.from(stage?.querySelectorAll<HTMLElement>('.bill-page') ?? []);
+  const nodes = Array.from(stage()?.querySelectorAll<HTMLElement>('.bill-page') ?? []);
+  // jsPDF starts with one page: with nothing to draw it would save a blank sheet.
+  if (nodes.length === 0) throw new Error('No pages to print');
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   const w = pdf.internal.pageSize.getWidth();

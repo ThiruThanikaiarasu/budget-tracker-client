@@ -10,7 +10,7 @@ import type { SharedExpense } from '../store/splitStore';
 import type { TransferRequest } from './FriendTransfers';
 import useAuthStore from '../store/authStore';
 import { categoryKind } from '../utils/cartoonKinds';
-import { billsWith, dayGroups, reminderLines, type StmtBill } from '../utils/friendStatement';
+import { billLeft, billsWith, dayGroups, reminderLines, type StmtBill } from '../utils/friendStatement';
 
 type Filter = 'open' | 'theyOwe' | 'youOwe' | 'settled';
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -62,7 +62,7 @@ export default function CartoonFriendView({
 
   const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-  const selectedTotal = open.reduce((s, b) => s + (selectedIds.has(b.id) ? b.signed : 0), 0);
+  const selectedTotal = open.reduce((s, b) => s + (selectedIds.has(b.id) ? billLeft(b) : 0), 0);
 
   const chip = (id: Filter, label: string, face?: string) => (
     <button key={id} type="button" aria-pressed={filter === id}
@@ -89,9 +89,10 @@ export default function CartoonFriendView({
         </div>
         <div className="fv-amt">
           {b.signed > 0
-            ? <b className="friend-balance friend-balance-positive" style={{ color: 'var(--c-earn-text)' }}><Amount value={b.signed} prefix="+" /></b>
-            : <b className="friend-balance friend-balance-negative" style={{ color: 'var(--c-spend-text)' }}><Amount value={-b.signed} prefix="−" /></b>}
+            ? <b className="friend-balance friend-balance-positive" style={{ color: 'var(--c-earn-text)' }}><Amount value={billLeft(b)} prefix="+" /></b>
+            : <b className="friend-balance friend-balance-negative" style={{ color: 'var(--c-spend-text)' }}><Amount value={-billLeft(b)} prefix="−" /></b>}
           <small style={{ color: b.signed > 0 ? 'var(--c-earn-text)' : 'var(--c-spend-text)' }}>{b.signed > 0 ? `${friend.name} owes` : 'you owe'}</small>
+          {b.partPaid && !b.settled && <small style={{ color: 'var(--c-text-muted)' }}>{money(Math.abs(b.partPaid))} of {money(Math.abs(b.signed))} paid</small>}
         </div>
         {!selectionMode && (
           <div className="relative">

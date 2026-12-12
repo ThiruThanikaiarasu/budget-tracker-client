@@ -11,6 +11,10 @@ export interface Category {
   userId?: string;
   /** Set when the whole category repeats (e.g. Rent). */
   recurring?: RecurringConfig;
+  /** Money set aside, not spent (Sent home): left out of Spent and budgets. */
+  isSavings?: boolean;
+  /** Other categories whose items this one offers in the item picker (Breakfast ↔ Lunch ↔ Dinner). */
+  sharesItemsWith?: string[];
 }
 
 interface CategoryFormData {
@@ -19,6 +23,10 @@ interface CategoryFormData {
   icon?: string;
   /** `null` clears the schedule, absent leaves it. */
   recurring?: RecurringInput | null;
+  /** "Counts as savings" (expense categories only). */
+  isSavings?: boolean;
+  /** Categories to share items with; absent leaves the links as they are. */
+  shareItemsWith?: string[];
 }
 
 interface CategoryState {
@@ -31,7 +39,7 @@ interface CategoryState {
   reorderCategories: (orderedIds: string[]) => Promise<void>;
 }
 
-const useCategoryStore = create<CategoryState>((set) => ({
+const useCategoryStore = create<CategoryState>((set, get) => ({
   categories: [],
   isLoading: false,
 
@@ -50,6 +58,8 @@ const useCategoryStore = create<CategoryState>((set) => ({
     try {
       const { data } = await api.post('/categories', formData);
       set((state) => ({ categories: [...state.categories, data.category] }));
+      // Sharing items changes the other categories' links too: reload them all.
+      if (formData.shareItemsWith?.length) await get().fetchCategories();
       toast.success('Category created');
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to create category');
@@ -63,6 +73,8 @@ const useCategoryStore = create<CategoryState>((set) => ({
       set((state) => ({
         categories: state.categories.map((c) => (c._id === id ? data.category : c)),
       }));
+      // Sharing items changes the other categories' links too: reload them all.
+      if (formData.shareItemsWith) await get().fetchCategories();
       toast.success('Category updated');
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to update category');

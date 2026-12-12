@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import ThemedSelect from '../components/ThemedSelect';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -189,6 +190,8 @@ function Categories() {
             title="Edit category" submitLabel="Save changes"
             defaultValues={{ name: editingCategory.name, type: editingCategory.type as 'income' | 'expense', icon: editingCategory.icon || '' }}
             defaultRecurring={editingCategory.recurring}
+            defaultSavings={editingCategory.isSavings}
+            selfId={editingCategory._id} defaultShares={editingCategory.sharesItemsWith}
           />
         )}
         {itemsCategory && <CategoryItemsModal category={itemsCategory} onClose={() => setItemsCategory(null)} />}
@@ -329,6 +332,8 @@ function Categories() {
           submitLabel="Save"
           defaultValues={{ name: editingCategory.name, type: editingCategory.type as 'income' | 'expense', icon: editingCategory.icon || '' }}
             defaultRecurring={editingCategory.recurring}
+            defaultSavings={editingCategory.isSavings}
+            selfId={editingCategory._id} defaultShares={editingCategory.sharesItemsWith}
         />
       )}
       {itemsCategory && (
@@ -401,15 +406,19 @@ function CategoryRow({ category, openMenuId, setOpenMenuId, onEdit, onDelete, on
   const items = useCategoryItemStore((s) => s.items).filter((i) => i.categoryId === category._id);
   const preview = items.slice(0, 3).map((i) => i.name).join(', ') + (items.length > 3 ? ` +${items.length - 3}` : '');
   const isCartoon = useThemeStore((s) => s.theme === 'cartoon');
+  const navigate = useNavigate();
+  // Tapping a category opens its month-by-month insights; its items stay in the ··· menu.
+  const openInsights = () => navigate(`/categories/${category._id}`);
   if (isCartoon) {
     const isSystem = ['settlement', 'waived', 'clean up'].includes(category.name.trim().toLowerCase());
     return (
       <div className={`cartoon-cat ${isOverlay ? 'is-overlay' : ''}`}>
         <div className="cartoon-grip" style={{ touchAction: 'none' }} {...(dragListeners ?? {})} aria-label="Drag to reorder"><GripIcon /></div>
         <CartoonTile kind={categoryKind(category.icon, category.name)} size={54} />
-        <button type="button" onClick={onItems} disabled={!onItems || isOverlay} className="min-w-0 flex-1 text-left">
+        <button type="button" onClick={openInsights} disabled={isOverlay} className="min-w-0 flex-1 text-left">
           <p className="cartoon-cat-name">{category.name}</p>
           {isSystem ? <Sticker tone="grape" tilt={-2}>System</Sticker>
+            : category.isSavings ? <Sticker tone="earn" tilt={-2}>Savings</Sticker>
             : items.length > 0 && <p className="cartoon-sub" style={{ fontSize: 12 }}>{preview}</p>}
         </button>
         {!isOverlay && (
@@ -454,13 +463,13 @@ function CategoryRow({ category, openMenuId, setOpenMenuId, onEdit, onDelete, on
       {/* Name + items — tap to manage the category's items */}
       <button
         type="button"
-        onClick={onItems}
-        disabled={!onItems || isOverlay}
+        onClick={openInsights}
+        disabled={isOverlay}
         className="flex-1 min-w-0 text-left"
       >
         <p className="text-sm font-medium truncate" style={{ color: 'var(--c-text)' }}>{category.name}</p>
         <p className="text-xs truncate" style={{ color: 'var(--c-muted)' }}>
-          {items.length > 0 ? preview : '+ Add items'}
+          {items.length > 0 ? preview : 'Tap for insights'}
         </p>
       </button>
 
@@ -512,6 +521,56 @@ function CategoryRow({ category, openMenuId, setOpenMenuId, onEdit, onDelete, on
   );
 }
 
+/**
+ * "Share items with": these categories offer each other's items in the item picker, so a dosa
+ * saved under Dinner can be picked for Breakfast too. The entry still counts under its own category.
+ */
+function ShareItemsWith({ selfId, type, value, onChange }: {
+  selfId?: string; type: 'income' | 'expense'; value: string[]; onChange: (ids: string[]) => void;
+}) {
+  const categories = useCategoryStore((s) => s.categories).filter((c) => c.type === type && c._id !== selfId);
+  if (categories.length === 0) return null;
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  return (
+    <div className="rf">
+      <div className="rf-head">
+        <span className="rf-icon" aria-hidden>⇄</span>
+        <div className="min-w-0 flex-1">
+          <p className="rf-title">Share items with</p>
+          <p className="rf-sub">{value.length ? 'Their items show up when you add items here, and yours there' : 'e.g. Breakfast, Lunch and Dinner picking from one list'}</p>
+        </div>
+      </div>
+      <div className="share-chips">
+        {categories.map((c) => {
+          const on = value.includes(c._id);
+          return (
+            <button key={c._id} type="button" aria-pressed={on} className={`cartoon-chip ${on ? 'is-on' : ''}`} onClick={() => toggle(c._id)}>
+              <CartoonIcon kind={categoryKind(c.icon, c.name)} size={20} />{c.name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** "Counts as savings": the category's entries are money set aside, not spending. */
+function SavingsSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="rf">
+      <div className="rf-head">
+        <span className="rf-icon" aria-hidden>🐷</span>
+        <div className="min-w-0 flex-1">
+          <p className="rf-title">Counts as savings</p>
+          <p className="rf-sub">{on ? 'Money put aside, not spent: kept out of Spent and budgets' : 'Off: counted as spending'}</p>
+        </div>
+        <button type="button" role="switch" aria-checked={on} aria-label="Counts as savings" onClick={() => onChange(!on)}
+          className={`rf-toggle ${on ? 'is-on' : ''}`}><i /></button>
+      </div>
+    </div>
+  );
+}
+
 function ModalWrap({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   return (
     <Dialog open onClose={onClose} className="relative z-50">
@@ -526,9 +585,15 @@ function ModalWrap({ title, children, onClose }: { title: string; children: Reac
   );
 }
 
-function CategoryModal({ open, onClose, onSubmit, title, submitLabel, defaultValues, defaultRecurring }: {
+function CategoryModal({ open, onClose, onSubmit, title, submitLabel, defaultValues, defaultRecurring, defaultSavings, selfId, defaultShares }: {
   open: boolean; onClose: () => void;
-  onSubmit: (data: CategoryFormData & { recurring: RecurringInput | null }) => Promise<void>;
+  onSubmit: (data: CategoryFormData & { recurring: RecurringInput | null; isSavings: boolean; shareItemsWith: string[] }) => Promise<void>;
+  /** The category being edited (left out of "Share items with"). */
+  selfId?: string;
+  /** Categories it already shares items with. */
+  defaultShares?: string[];
+  /** The category's "Counts as savings" flag when editing. */
+  defaultSavings?: boolean;
   title: string; submitLabel: string;
   defaultValues?: CategoryFormData;
   /** The category's stored schedule when editing. */
@@ -543,11 +608,13 @@ function CategoryModal({ open, onClose, onSubmit, title, submitLabel, defaultVal
   const typeValue = watch('type');
   const nameValue = watch('name');
   const [recurring, setRecurring] = useState<RecurringInput | null>(() => toRecurringInput(defaultRecurring));
+  const [isSavings, setIsSavings] = useState(!!defaultSavings);
+  const [shares, setShares] = useState<string[]>(defaultShares ?? []);
 
   useEffect(() => { if (open) reset(defaultValues || { name: '', type: 'expense', icon: '' }); }, [open, reset, defaultValues]);
   const handleFormSubmit = async (data: CategoryFormData) => {
     if (!recurringValid(recurring)) return;
-    try { await onSubmit({ ...data, recurring }); reset(); setRecurring(null); } catch {}
+    try { await onSubmit({ ...data, recurring, isSavings: data.type === 'expense' && isSavings, shareItemsWith: shares }); reset(); setRecurring(null); setIsSavings(false); setShares([]); } catch { /* the store already showed the error; keep the form open */ }
   };
   if (!open) return null;
 
@@ -582,6 +649,8 @@ function CategoryModal({ open, onClose, onSubmit, title, submitLabel, defaultVal
             </div>
           </div>
           <RecurringFields value={recurring} onChange={setRecurring} nextDue={defaultRecurring?.nextDue} name={nameValue} />
+          {typeValue === 'expense' && <SavingsSwitch on={isSavings} onChange={setIsSavings} />}
+          <ShareItemsWith selfId={selfId} type={typeValue} value={shares} onChange={setShares} />
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose} className="cartoon-btn flex-1">Cancel</button>
             <button type="submit" disabled={isSubmitting || !recurringValid(recurring)} className="cartoon-btn is-primary flex-1">{isSubmitting ? 'Saving...' : submitLabel}</button>
@@ -655,6 +724,8 @@ function CategoryModal({ open, onClose, onSubmit, title, submitLabel, defaultVal
         </div>
 
         <RecurringFields value={recurring} onChange={setRecurring} nextDue={defaultRecurring?.nextDue} name={nameValue} />
+        {typeValue === 'expense' && <SavingsSwitch on={isSavings} onChange={setIsSavings} />}
+        <ShareItemsWith selfId={selfId} type={typeValue} value={shares} onChange={setShares} />
 
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onClose} className="t-btn-ghost flex-1">Cancel</button>

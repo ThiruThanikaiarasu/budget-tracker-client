@@ -1,5 +1,6 @@
 import type { Transaction } from '../store/transactionStore';
 import { categoryKind, itemKind } from './cartoonKinds';
+import { brandOf } from './brands';
 
 /**
  * A loan with a friend, by what actually happened: you lent or borrowed, or one
@@ -12,9 +13,13 @@ export function friendMoneyTitle(f: NonNullable<Transaction['transferFriend']>):
 
 // Items whose own picture should stand for the whole record (a subscription is
 // the Netflix, not "Subscriptions"). Produce faces stay small, beside the title.
+
 const RECORD_ITEM_KINDS = new Set(['apple-music', 'netflix']);
 
-/** The cartoon picture a record shows. */
+/**
+ * The cartoon picture a record shows: what it was for (its category), never where it was bought.
+ * A merchant's logo goes on the merchant chip instead (see merchantKind).
+ */
 export function kindOf(tx: Transaction): string {
   if (tx.isAdjustment) return 'cleanup';
   if (tx.transferFriend) {
@@ -37,3 +42,6 @@ export function titleOf(tx: Transaction): string {
   if (tx.type === 'transfer') return 'Transfer';
   return tx.categoryId?.name || 'Unknown';
 }
+
+/** The merchant chip's picture: the brand's logo when we have one (Blinkit, Zomato), else the shopping bag. */
+export const merchantKind = (merchant: string) => brandOf(merchant) ?? 'shopping';

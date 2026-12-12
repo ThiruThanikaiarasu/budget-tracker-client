@@ -32,7 +32,7 @@ import { renderAccountIcon } from '../utils/accountIcons';
 import CartoonRecords from './CartoonRecords';
 import TagChip from '../components/TagChip';
 import TagSection from '../components/TagSection';
-import { titleOf } from '../utils/recordLook';
+import { merchantKind, titleOf } from '../utils/recordLook';
 import AutopayRunner from '../components/AutopayRunner';
 import RecurringBadge from '../components/RecurringBadge';
 import useRecurringInfo from '../hooks/useRecurringInfo';
@@ -513,7 +513,7 @@ function AccountSelect({
       options={accounts.map((a) => ({
         value: a._id,
         label: a.name,
-        icon: <span className="transaction-select-icon">{renderAccountIcon(a.type, a.color, 22)}</span>,
+        icon: <span className="transaction-select-icon">{renderAccountIcon(a.type, a.color, 22, a.name)}</span>,
         hint: a.balance != null ? formatCurrency(a.balance) : undefined,
       }))}
     />
@@ -730,7 +730,8 @@ function Transactions() {
   // local list would make the total grow as you scroll, which is wrong.
   const totalExpense = summary?.totalExpense ?? 0;
   const totalIncome = summary?.totalIncome ?? 0;
-  const totalNet = totalIncome - totalExpense;
+  const totalSaved = summary?.totalSaved ?? 0;
+  const totalNet = totalIncome - totalExpense - totalSaved;
 
   const grouped = useMemo(() => {
     const map: Record<string, Transaction[]> = {};
@@ -803,7 +804,7 @@ function Transactions() {
           categories={categories} accounts={accounts}
           categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter}
           accountFilter={accountFilter} onAccountFilter={setAccountFilter}
-          totalExpense={totalExpense} totalIncome={totalIncome} recordCount={pagination.total}
+          totalExpense={totalExpense} totalIncome={totalIncome} totalSaved={totalSaved} recordCount={pagination.total}
           transactions={transactions} sortedDates={sortedDates} grouped={grouped}
           isLoading={isLoading} isLoadingMore={isLoadingMore} sentinelRef={sentinelRef}
           selectedId={selectedId} onOpen={openTx} onOpenDay={openDay} openDayKey={dayKey}
@@ -927,7 +928,7 @@ function Transactions() {
                     onChange={setAccountFilter}
                     placeholder="Payment methods"
                     allLabel="All"
-                    renderIcon={(account) => renderAccountIcon(account.type, account.color, 22)}
+                    renderIcon={(account) => renderAccountIcon(account.type, account.color, 22, account.name)}
                   />
                 </div>
               </>
@@ -1536,6 +1537,16 @@ function CartoonSplitPanel({
       onShared(lk, keys.every((x) => next.includes(x)) ? undefined : keys.filter((x) => next.includes(x)));
     });
   };
+  const allLineKeys = blocks.flatMap((b) => (b.lines.length ? b.lines.map((l) => l.key) : [b.key]));
+  const meIn = allLineKeys.some((lk) => peopleOf(lk).includes(USER_KEY));
+  const toggleMe = () => {
+    if (!meIn) { toggleWhole(allLineKeys, USER_KEY); return; }
+    const friendsOnly = keys.filter((x) => x !== USER_KEY);
+    allLineKeys.forEach((lk) => {
+      const rest = peopleOf(lk).filter((x) => x !== USER_KEY);
+      onShared(lk, rest.length ? rest : friendsOnly);
+    });
+  };
   const chips = (lineKey: string) => (
     <div className="sp-chips">
       {keys.map((k) => {
@@ -1741,10 +1752,15 @@ function CartoonSplitPanel({
       <p className="sp-label">Who's sharing?</p>
       <div className="sp-people no-scrollbar">
         {[USER_KEY, ...(payerKey !== USER_KEY ? [payerKey] : []), ...candidates.map((f) => f._id)].map((k) => {
-          const on = k === USER_KEY || k === payerKey || selectedFriends.includes(k);
-          const fixed = k === USER_KEY || k === payerKey;
+          // When you paid you can step out of the whole bill (bought it only for friends):
+          // you're left off every line, and any line only you shared goes to the friends.
+          const canSkipMe = k === USER_KEY && payerKey === USER_KEY && keys.length > 1 && allLineKeys.length > 0;
+          const on = k === USER_KEY && canSkipMe ? meIn : k === USER_KEY || k === payerKey || selectedFriends.includes(k);
+          const fixed = canSkipMe ? false : k === USER_KEY || k === payerKey;
           return (
-            <button key={k} type="button" disabled={fixed} className={`sp-person ${on ? 'is-on' : ''}`} onClick={() => onToggleFriend(k)}>
+            <button key={k} type="button" disabled={fixed} className={`sp-person ${on ? 'is-on' : ''}`}
+              aria-pressed={canSkipMe ? on : undefined} title={canSkipMe ? (on ? 'Tap if this was only for your friends' : 'Tap to share it too') : undefined}
+              onClick={() => (canSkipMe ? toggleMe() : onToggleFriend(k))}>
               <span className="sp-person-face">{face(k, 52)}{on && <span className="sp-check">✓</span>}</span>
               <span className="sp-person-name">{nameOf(k)}</span>
             </button>
@@ -2033,7 +2049,7 @@ function CartoonReceipt({ tx, categories, onClose, onDelete, onEdit }: {
             <span className="rcpt-chip"><CartoonIcon kind="card" size={18} />{tx.accountId.name}{tx.type === 'transfer' && tx.toAccountId ? ` → ${tx.toAccountId.name}` : ''}</span>
           )}
           <span className="rcpt-chip"><CartoonIcon kind="calendar" size={18} />{fmtDateTime(tx.date)}</span>
-          {tx.merchant && <span className="rcpt-chip"><CartoonIcon kind="shopping" size={18} />{tx.merchant}</span>}
+          {tx.merchant && <span className="rcpt-chip"><CartoonIcon kind={merchantKind(tx.merchant)} size={18} />{tx.merchant}</span>}
           {recInfo && <span className="rcpt-chip"><RecurringBadge autopay={recInfo.autopay} />Recurring{recInfo.autopay ? ' · Autopay' : ''}</span>}
           {youPaid && <span className="rcpt-chip is-you"><FaceAvatar name="You" size={20} />You paid</span>}
           {who && <span className="rcpt-chip"><CartoonIcon kind="face2" size={18} />{who}</span>}
@@ -2659,9 +2675,11 @@ function QtyCell({ units, presetsOf, unitId, quantity, legacyUnit, onChange, lab
  * The "add item" row: type to search this category's items. ↑/↓ move,
  * Tab/Enter take the highlighted one (or offer to create a new item).
  */
-function ItemSearchInput({ items, unitGroups, onPick, onCreate }: {
-  /** This category's items not already on the bill. */
+function ItemSearchInput({ items, unitGroups, onPick, onCreate, fromLabel }: {
+  /** This category's items, then those of the categories it shares items with. */
   items: CategoryItem[];
+  /** For an item of a linked category, that category's name ("Dinner"); undefined for the bill's own. */
+  fromLabel?: (item: CategoryItem) => string | undefined;
   unitGroups: UnitGroup[];
   onPick: (item: CategoryItem) => void;
   onCreate: (name: string) => void;
@@ -2674,7 +2692,7 @@ function ItemSearchInput({ items, unitGroups, onPick, onCreate }: {
   const term = normalizeName(query);
   // Without a search, only items ticked "show in picker"; searching finds all.
   const matches = term ? items.filter((i) => normalizeName(i.name).includes(term)) : items.filter(isShownInPicker);
-  const canCreate = !!query.trim() && !items.some((i) => normalizeName(i.name) === term);
+  const canCreate = !!query.trim() && !items.some((i) => normalizeName(i.name) === term && !fromLabel?.(i));
   const count = matches.length + (canCreate ? 1 : 0);
   const current = Math.min(active, count - 1);
 
@@ -2726,7 +2744,10 @@ function ItemSearchInput({ items, unitGroups, onPick, onCreate }: {
               className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm"
               style={{ background: i === current ? 'var(--c-surface2)' : 'transparent', color: 'var(--c-text)' }}
             >
-              <span className="truncate">{item.name}</span>
+              <span className="truncate">
+                {item.name}
+                {fromLabel?.(item) && <span className="tx-item-from"> · {fromLabel(item)}</span>}
+              </span>
               {defaultLabel(item, unitGroups) && (
                 <span className="flex-shrink-0 text-xs" style={{ color: 'var(--c-muted)' }}>{defaultLabel(item, unitGroups)}</span>
               )}
@@ -2817,6 +2838,12 @@ function ItemsSection({
   });
 
   const categoryItems = allItems.filter((i) => i.categoryId === categoryId);
+  // Items of the categories this one shares with (Breakfast ↔ Lunch ↔ Dinner), after its own.
+  const allCategories = useCategoryStore((s) => s.categories);
+  const linkedIds = allCategories.find((c) => c._id === categoryId)?.sharesItemsWith ?? [];
+  const pickerItems = [...categoryItems, ...allItems.filter((i) => linkedIds.includes(i.categoryId))];
+  const linkedName = (item: CategoryItem) =>
+    item.categoryId === categoryId ? undefined : allCategories.find((c) => c._id === item.categoryId)?.name;
 
   const addItem = (item: CategoryItem) => {
     // The same item can go on a bill more than once (one for you, one for a friend) — each is its own line.
@@ -2861,14 +2888,28 @@ function ItemsSection({
   const grid = narrow ? NESTED_ITEM_GRID : ITEM_GRID;
   const removeBtn = 'text-base leading-none justify-self-center w-5 h-5 rounded-full hover:bg-[var(--c-surface2)]';
 
-  // How a typed price compares with what this item usually costs per unit (same unit only).
+  // Price per base unit (₹ per g, ml or pcs), so 500 g and 1 kg buys compare; same-unit quantity when there's no base.
+  const rateOf = (p: { amount: number; quantity?: number; unit?: string; baseQuantity?: number }, against?: ItemRow) =>
+    !(p.amount > 0) ? null
+      : p.baseQuantity && (!against || against.baseQuantity) ? p.amount / p.baseQuantity
+      : p.quantity && (!against || (!against.baseQuantity && (p.unit ?? '') === (against.unit ?? ''))) ? p.amount / p.quantity
+      : null;
+  /** What the row's quantity would have cost at the previous purchase's rate, when the quantities differ. */
+  const lastRatePrice = (row: ItemRow, prev: ItemPurchase) => {
+    if (!(row.baseQuantity && prev.baseQuantity) || row.baseQuantity === prev.baseQuantity || !(prev.amount > 0)) return null;
+    return round2((prev.amount / prev.baseQuantity) * row.baseQuantity);
+  };
+
+  // How a typed price compares with what this item usually costs per unit.
   const priceVerdict = (row: ItemRow): 'pricey' | 'deal' | null => {
     if (!row.itemId || !(row.amount > 0) || !(row.quantity && row.quantity > 0)) return null;
+    const own = rateOf(row);
     const past = (histories[row.itemId] ?? [])
-      .filter((p) => p.transactionId !== currentTransactionId && p.quantity && p.quantity > 0 && p.amount > 0 && (p.unit ?? '') === (row.unit ?? ''))
-      .slice(0, 8).map((p) => p.amount / p.quantity!);
-    if (past.length < 2) return null;
-    const ratio = row.amount / row.quantity / (past.reduce((a, b) => a + b, 0) / past.length);
+      .filter((p) => p.transactionId !== currentTransactionId)
+      .map((p) => rateOf(p, row)).filter((r): r is number => r !== null)
+      .slice(0, 8);
+    if (own === null || past.length < 2) return null;
+    const ratio = own / (past.reduce((a, b) => a + b, 0) / past.length);
     return ratio > PRICEY_RATIO ? 'pricey' : ratio < 1 / PRICEY_RATIO ? 'deal' : null;
   };
   const rootRef = useRef<HTMLDivElement>(null);
@@ -2878,6 +2919,12 @@ function ItemsSection({
     : needle ? rows.filter((r) => r.name.toLowerCase().includes(needle))
     : rows.filter((r, n) => n < limit || fresh.includes(r.key));
   const hiddenRows = rows.length - visibleRows.length;
+  // An item with no "Measured in" unit has nothing to count: no Qty box for it.
+  const measured = (row: ItemRow) => {
+    const item = catalogItem(row);
+    return (item ? unitsFor(item, unitGroups).length > 0 : false) || !!row.unit || !!row.quantity;
+  };
+  const anyMeasured = visibleRows.some(measured);
 
   return (
     <div ref={rootRef} onFocus={() => onFocusChange(true)} onBlur={() => onFocusChange(false)}>
@@ -2895,7 +2942,7 @@ function ItemsSection({
         {rows.length > 0 && !narrow && (
           <div style={{ ...grid, background: 'var(--c-surface2)' }} className="tx-items-head rounded-t-xl px-1.5 py-1.5 text-[10px] uppercase tracking-wider" aria-hidden>
             <span className="pl-2" style={{ color: 'var(--c-muted)' }}>Item</span>
-            <span className="pl-2" style={{ color: 'var(--c-muted)' }}>Qty</span>
+            <span className="pl-2" style={{ color: 'var(--c-muted)' }}>{anyMeasured ? 'Qty' : ''}</span>
             <span className="text-right pr-2" style={{ color: 'var(--c-muted)' }}>Price ₹</span>
             <span />
           </div>
@@ -2916,13 +2963,15 @@ function ItemsSection({
           const sharers = splitKeys ? (row.sharedWith ?? splitKeys).filter((k) => splitKeys.includes(k)) : [];
           const prev = previousPurchase(row);
           const days = prev ? daysBetween(prev.date, date) : 0;
+          const scaled = prev ? lastRatePrice(row, prev) : null;
+          const prevQty = prev?.quantity ? `${prev.quantity}${prev.unit ? ` ${prev.unit}` : ''}` : '';
           return (
             <div key={row.key} style={grid} className="tx-item-row px-1.5 py-1">
               <div className="flex items-center gap-2 h-9 px-2 min-w-0" title={row.name} style={narrow ? { gridColumn: '1 / -1' } : undefined}>
                 {isCartoon && <CartoonIcon kind={itemKind(row.name) ?? 'items'} size={28} />}
                 <span className="truncate text-sm font-medium" style={{ color: 'var(--c-text)' }}>{row.name}</span>
               </div>
-              <QtyCell
+              {measured(row) ? <QtyCell
                 units={units}
                 presetsOf={(u) => (item ? presetsFor(item, u) : u.presets)}
                 unitId={row.unitId}
@@ -2930,7 +2979,7 @@ function ItemsSection({
                 legacyUnit={row.unit}
                 onChange={({ unit, quantity }) => updateRow(row.key, unit ? measure(unit, quantity) : { quantity })}
                 label={row.name}
-              />
+              /> : <span aria-hidden />}
               <CalcAmountInput
                 value={row.amount}
                 onChange={(v) => updateRow(row.key, { amount: v })}
@@ -2954,15 +3003,16 @@ function ItemsSection({
                     </motion.span>
                   )}
                   {prev && !(row.amount > 0) && prev.amount > 0 && (
-                    <button type="button" className="use-last-price" onClick={() => updateRow(row.key, { amount: prev.amount })}
-                      title={`Same as ${shortDate(prev.date)}`}>
-                      Use last price ₹{prev.amount}
+                    <button type="button" className="use-last-price" onClick={() => updateRow(row.key, { amount: scaled ?? prev.amount })}
+                      title={scaled !== null ? `${prevQty} was ₹${prev.amount} on ${shortDate(prev.date)}: same rate for ${row.quantity} ${row.unit ?? ''}` : `Same as ${shortDate(prev.date)}`}>
+                      {scaled !== null ? `Use last rate ₹${scaled}` : `Use last price ₹${prev.amount}`}
                     </button>
                   )}
                   {prev && (
                     <span className="text-[10px] truncate" style={{ color: 'var(--c-muted)' }}
-                      title={`Previous purchase: ${shortDate(prev.date)}, ₹${prev.amount}`}>
-                      Last bought {shortDate(prev.date)} · ₹{prev.amount}
+                      title={`Previous purchase: ${shortDate(prev.date)}, ${prevQty ? `${prevQty} for ` : ''}₹${prev.amount}`}>
+                      Last bought {shortDate(prev.date)} · {prevQty && `${prevQty} for `}₹{prev.amount}
+                      {scaled !== null && ` (₹${scaled} for ${row.quantity} ${row.unit ?? ''})`}
                       {days > 0 ? ` · lasted ${days} day${days > 1 ? 's' : ''}` : ' · same day'}
                     </span>
                   )}
@@ -3011,7 +3061,8 @@ function ItemsSection({
         {creatingName === null && (
           <div style={grid} className="px-1.5 py-1">
             <ItemSearchInput
-              items={categoryItems}
+              items={pickerItems}
+              fromLabel={linkedName}
               unitGroups={unitGroups}
               onPick={addItem}
               onCreate={setCreatingName}
@@ -3505,6 +3556,17 @@ function TransactionModal({
     setExtraLines((ls) => [...ls, { key: rowKey(), categoryId: id, amount: 0, rows: [], charges: [] }]);
     setPickMore(false);
   };
+  // Removing the first category moves the next one up into its place.
+  const removePrimaryLine = () => {
+    const [next, ...rest] = extraLines;
+    if (!next) return;
+    setValue('categoryId', next.categoryId, { shouldValidate: true });
+    setItemRows(next.rows); setChargeRows(next.charges); setPrimaryAmt(next.amount);
+    setExtraLines(rest);
+    const carry = (keys: string[]) => (keys.includes(next.key) ? [...keys.filter((k) => k !== next.key && k !== 'primary'), 'primary'] : keys.filter((k) => k !== 'primary'));
+    setOpenItems(carry); setFoldedCards(carry);
+    if (rest.length === 0 && billCharges.length === 0 && paidTotal === 0) setAmountStr(String(lineTotal(next)));
+  };
   const cartoonCard = (o: {
     key: string; categoryId: string; options: typeof filteredCategories; onCategory: (id: string) => void;
     rows: ItemRow[]; onRows: (r: ItemRow[]) => void; charges: ChargeRow[]; onCharges: (c: ChargeRow[]) => void;
@@ -3662,6 +3724,7 @@ function TransactionModal({
             rows: itemRows, onRows: setItemRows, charges: chargeRows, onCharges: setChargeRows,
             amount: multi ? primaryAmt : (parseFloat(amountStr) || 0),
             onAmount: multi ? setPrimaryAmt : (v) => setAmountStr(String(v)),
+            onRemove: extraLines.length > 0 ? removePrimaryLine : undefined,
           })}
           {extraLines.map((line) => cartoonCard({
             key: line.key, categoryId: line.categoryId,
@@ -3997,6 +4060,7 @@ function TransactionModal({
                       options: filteredCategories.filter(c => !extraLines.some(l => l.categoryId === c._id)),
                       onCategory: (id) => setValue('categoryId', id, { shouldValidate: true }),
                       rows: itemRows, onRows: setItemRows, amount: primaryAmt, onAmount: setPrimaryAmt,
+                      onRemove: extraLines.length > 0 ? removePrimaryLine : undefined,
                     }) : (
                       <CategorySelect
                         categories={filteredCategories}

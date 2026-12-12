@@ -123,7 +123,10 @@ interface CreateTransactionData {
 
 export interface TransactionsSummary {
   totalIncome: number;
+  /** Spending only: entries in "Counts as savings" categories are in totalSaved instead. */
   totalExpense: number;
+  totalSaved?: number;
+  /** Income minus spending minus savings: the cash that's left. */
   net: number;
 }
 

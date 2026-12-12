@@ -3,6 +3,7 @@ import type { Account } from '../store/accountStore';
 import useThemeStore from '../store/themeStore';
 import CartoonIcon from '../components/CartoonIcon';
 import { accountKind } from '../utils/cartoonKinds';
+import { isBrandKind } from './brands';
 
 // Same emoji-per-type mapping used on the Accounts page, shared so the
 // transaction form's account picker matches it.
@@ -24,9 +25,11 @@ const ACCOUNT_TYPE_PATHS: Record<Account['type'], string | string[]> = {
   other: ['M4 7h16v13H4z', 'M9 7V4h6v3', 'M4 12h16'],
 };
 
-export function renderAccountIcon(type: Account['type'], color?: string, size = 40): JSX.Element {
-  if (useThemeStore.getState().theme === 'cartoon') {
-    return <CartoonIcon kind={accountKind(type)} size={size} />;
+/** `name` lets a bank or app show its logo (ICICI, Zerodha) instead of the type's picture. */
+export function renderAccountIcon(type: Account['type'], color?: string, size = 40, name?: string): JSX.Element {
+  const kind = accountKind(type, name);
+  if (useThemeStore.getState().theme === 'cartoon' || isBrandKind(kind)) {
+    return <CartoonIcon kind={kind} size={size} />;
   }
   return (
     <div

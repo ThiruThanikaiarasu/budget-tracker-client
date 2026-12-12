@@ -1,8 +1,10 @@
+import { brandOf, isBrandKind } from './brands';
+
 // ── Category → icon + tile tint ───────────────────────────────────────
 // Category icon keys (and legacy names) from utils/categoryIcons map onto the
 // smaller cartoon kit; the tint is the soft fill of the square behind it.
 const KEY_TO_KIND: Record<string, string> = {
-  cart: 'groceries', fruit: 'banana',
+  cart: 'groceries', fruit: 'fruits',
   restaurant: 'food', fastfood: 'pizza', coffee: 'coffee', beer: 'coffee', icecream: 'food',
   car: 'transport', motorcycle: 'transport', bus: 'transport', train: 'transport', flight: 'travel', fuel: 'fuel', camping: 'travel',
   bag: 'shopping', jewelry: 'shopping', clothing: 'clothing', beauty: 'shopping',
@@ -17,7 +19,7 @@ const KEY_TO_KIND: Record<string, string> = {
 };
 
 const NAME_TO_KIND: Record<string, string> = {
-  groceries: 'groceries', grocery: 'groceries', vegetables: 'carrot',
+  groceries: 'groceries', grocery: 'groceries', vegetables: 'vegetables',
   food: 'food', breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snacks: 'snacks', tea: 'tea', dining: 'food',
   transport: 'transport', travel: 'travel', petrol: 'fuel', fuel: 'fuel',
   rent: 'rent', bills: 'bills', broadband: 'router', 'mobile recharge': 'recharge',
@@ -27,9 +29,9 @@ const NAME_TO_KIND: Record<string, string> = {
   interest: 'interest', reward: 'reward', rewards: 'reward', social: 'social', transfer: 'transfer', reconcile: 'reconcile', gift: 'gift', settlement: 'settlement', waived: 'waived',
   'clean up': 'cleanup',
   electricity: 'electricity', water: 'water', treat: 'treat',
-  fruits: 'banana', other: 'other', 'bank charges': 'bank-charges', investment: 'investment', 'cred reward': 'cred-reward',
+  fruits: 'fruits', fruit: 'fruits', other: 'other', 'bank charges': 'bank-charges', investment: 'investment', 'cred reward': 'cred-reward',
   rentomojo: 'rentomojo', emi: 'emi',
-  juice: 'juice', sweet: 'sweet', sweets: 'sweet', 'gadget & accessories': 'gadget', 'personal care': 'personalcare', workspace: 'workspace', household: 'household',
+  juice: 'juice', sweet: 'sweets', sweets: 'sweets', 'gadget & accessories': 'gadget', 'personal care': 'personal-care', workspace: 'workspace', household: 'household',
   subscriptions: 'subscription', subscription: 'subscription', 'accesories repair': 'repair', 'accessories repair': 'repair', repair: 'repair',
   // Each had only the tag fallback before.
   'sent home': 'sent-home', 'passed on': 'passed-on', 'friend transfer': 'lent',
@@ -54,11 +56,12 @@ const KIND_TINT: Record<string, string> = {
   lent: 'var(--c-spend-tint)', borrowed: 'var(--c-earn-tint)', 'paid-back': 'var(--c-grape-tint)', 'got-back': 'var(--c-earn-tint)',
   'sent-home': 'var(--c-spend-tint)', 'passed-on': 'var(--c-grape-tint)', fnf: 'var(--c-earn-tint)', 'rent-advance-return': 'var(--c-sun-tint)',
   refund: 'var(--c-earn-tint)', epfo: 'var(--c-sky-tint)', 'apple-music': 'var(--c-grape-tint)', netflix: 'var(--c-spend-tint)',
+  fruits: 'var(--c-spend-tint)', vegetables: 'var(--c-earn-tint)', sweets: 'var(--c-spend-tint)', 'personal-care': 'var(--c-grape-tint)',
 };
 
 const SPECIFIC_NAME_KINDS = new Set([
   'breakfast', 'lunch', 'dinner', 'tea', 'snacks', 'freelance', 'interest', 'reward', 'rewards', 'social',
-  'fruits', 'other', 'bank charges', 'investment', 'cred reward', 'rentomojo', 'emi',
+  'fruits', 'fruit', 'other', 'bank charges', 'investment', 'cred reward', 'rentomojo', 'emi',
   'vegetables', 'juice', 'sweet', 'sweets', 'gadget & accessories', 'personal care', 'workspace', 'household', 'subscriptions', 'subscription',
   'accesories repair', 'accessories repair', 'repair',
   'books', 'learning', 'waived', 'treat', 'electricity', 'water', 'broadband', 'investment return',
@@ -70,7 +73,7 @@ export const CATEGORY_KINDS = [
   'groceries', 'breakfast', 'lunch', 'dinner', 'tea', 'snacks', 'food', 'coffee', 'pizza', 'banana', 'milk',
   'transport', 'fuel', 'travel', 'shopping', 'clothing', 'bills', 'rent', 'recharge', 'health', 'education', 'fun',
   'gift', 'salary', 'freelance', 'interest', 'investment', 'reward', 'social', 'cash', 'bank', 'coins',
-  'carrot', 'juice', 'sweet', 'gadget', 'personalcare', 'workspace', 'household', 'subscription', 'repair',
+  'fruits', 'vegetables', 'sweets', 'personal-care', 'carrot', 'juice', 'sweet', 'gadget', 'personalcare', 'workspace', 'household', 'subscription', 'repair',
   'receipt', 'settlement', 'cleanup', 'tag',
   'electricity', 'water', 'router', 'books', 'learning', 'treat', 'waived', 'rentomojo', 'investment-return', 'emi', 'bank-charges', 'cred-reward',
   'lent', 'borrowed', 'sent-home', 'passed-on', 'fnf', 'rent-advance-return', 'refund', 'epfo',
@@ -85,6 +88,8 @@ export function categoryKind(iconKey: string | undefined, name: string): string 
 }
 
 export function kindTint(kind: string): string {
+  // A logo brings its own colour: it sits on a plain white tile.
+  if (isBrandKind(kind)) return '#fff';
   return KIND_TINT[kind] ?? 'var(--c-sun-tint)';
 }
 
@@ -92,8 +97,9 @@ export function kindTint(kind: string): string {
 const ACCOUNT_KIND: Record<string, string> = {
   credit_card: 'card', bank_account: 'bank', cash: 'cash', upi_wallet: 'wallet', investment: 'investment', other: 'wallet',
 };
-export function accountKind(type: string | undefined): string {
-  return (type && ACCOUNT_KIND[type]) || 'wallet';
+/** An account's picture: its bank's or app's logo when the name says (ICICI Coral → ICICI), else by type. */
+export function accountKind(type: string | undefined, name?: string): string {
+  return brandOf(name, true) ?? ((type && ACCOUNT_KIND[type]) || 'wallet');
 }
 
 // ── Items (produce faces) ─────────────────────────────────────────────
@@ -101,7 +107,7 @@ const ITEM_KINDS = ['tomato', 'potato', 'onion', 'carrot', 'banana', 'milk', 'ri
 /** A drawn face for known produce ("Eggs" → egg), otherwise null. */
 export function itemKind(name: string): string | null {
   const n = name.trim().toLowerCase();
-  return ITEM_KINDS.find(k => n === k || n === `${k}s` || n === `${k}es` || n.startsWith(`${k} `))
+  return brandOf(n) ?? ITEM_KINDS.find(k => n === k || n === `${k}s` || n === `${k}es` || n.startsWith(`${k} `))
     ?? ITEM_KEYWORDS.find(([word]) => n.includes(word))?.[1]
     ?? null;
 }
@@ -110,6 +116,22 @@ export function itemKind(name: string): string | null {
 const ITEM_KEYWORDS: [string, string][] = [
   // Brands and specific things first: the first match wins, so these beat the generic words further down.
   ['apple music', 'apple-music'], ['netflix', 'netflix'],
+  ['tender coconut', 'tender-coconut'], ['coconut', 'tender-coconut'], ['fanta', 'fanta'], ['munch', 'munch'], ['gems', 'gems-balls'],
+  ['noodle', 'noodles'], ['kadai', 'kadai-paneer'], ['paneer', 'kadai-paneer'], ['panner', 'kadai-paneer'], ['parotta', 'parotta'], ['kaalan', 'kaalan'],
+  ['idly', 'idly'], ['idli', 'idly'], ['raitha', 'raitha'], ['raita', 'raitha'],
+  ['guava', 'guava'], ['gooseberry', 'gooseberry'], ['lemon', 'lemon'], ['garlic', 'garlic'], ['beet', 'beetroot'],
+  ['bottle gourd', 'bottle-gourd'], ['bottle ground', 'bottle-gourd'], ['brinjal', 'brinjal'],
+  ['hoodie', 'hoodie'], ['shirt', 'shirt'], ['pant', 'pant'], ['clothes', 'clothes'], ['movie', 'movie'], ['parking', 'parking'],
+  ['sweet potato', 'potato'], ['banana', 'banana'], ['weighing', 'weight'],
+  ['custard apple', 'custard-apple'], ['drum stick', 'drumstick'], ['drumstick', 'drumstick'], ['curry leaves', 'curry-leaves'],
+  ['flour batter', 'flour-batter'], ['batter', 'flour-batter'], ['churros', 'churros'], ['mushroom', 'mushroom-bowl'],
+  ['grill', 'grill-chicken'], ['poori', 'poori'], ['puri', 'poori'], ['badam milk', 'badam-milk'], ['badam', 'badam-milk'],
+  ['dhoop', 'dhoop'], ['agarbatti', 'dhoop'], ['comfort', 'fabric-conditioner'], ['fabric conditioner', 'fabric-conditioner'],
+  ['hdmi', 'hdmi-cable'], ['hair serum', 'hair-serum'], ['teeth whitening', 'teeth-whitening-serum'], ['mouthwash', 'mouthwash'],
+  ['mouth wash', 'mouthwash'], ['hair cut', 'haircut'], ['haircut', 'haircut'], ['saree', 'saree'], ['jerkin', 'jacket'], ['jacket', 'jacket'],
+  ['blanket', 'blanket'], ['tea strainer', 'tea-strainer'], ['strainer', 'tea-strainer'],
+  // Reuse drawings that already exist.
+  ['dosa', 'masala-dosa'], ['rasam rice', 'rice'], ['extra potato', 'potato'],
   ['masala dosa', 'masala-dosa'], ['chicken masala', 'chicken-masala'], ['kebab masala', 'kebab-masala'],
   ['sesame oil', 'sesame-oil'], ['gold winner', 'gold-winner-oil'],
   ['black pepper', 'black-pepper'], ['pepper powder', 'pepper-powder'], ['cardamom', 'cardamom'], ['cloves', 'cloves'],
@@ -141,4 +163,5 @@ const ITEM_KEYWORDS: [string, string][] = [
   ['candle', 'candle'], ['soap', 'soap'], ['hand wash', 'soap'], ['tooth', 'toothpaste'],
   ['detergent', 'detergent'], ['washing', 'detergent'], ['harpic', 'detergent'], ['vim', 'detergent'],
   ['brush', 'brush'], ['bulb', 'bulb'], ['lunch box', 'lunchbox'], ['knife', 'kitchenware'], ['spoon', 'kitchenware'],
+  ['tea', 'tea'], ['bag', 'bag'],
 ];

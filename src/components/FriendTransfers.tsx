@@ -128,7 +128,7 @@ export function TransferModal({
                 className="mt-1"
                 value={accountId}
                 onChange={setAccountId}
-                options={accounts.map((a) => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 22) }))}
+                options={accounts.map((a) => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 22, a.name) }))}
               />
               {accounts.length === 0 && (
                 <p className="mt-1 text-sm text-[var(--c-expense)]">No accounts found. Add an account first.</p>
@@ -495,7 +495,7 @@ export function FundTransferPanel({
             <ThemedSelect
               value={accountId}
               onChange={setAccountId}
-              options={accounts.map((a) => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 22) }))}
+              options={accounts.map((a) => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 22, a.name) }))}
             />
           </div>
           <div>

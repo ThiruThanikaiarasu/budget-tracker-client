@@ -100,7 +100,7 @@ export default function CartoonDayView({
             <h3>Paid from</h3>
             {accountRows.map((a) => (
               <div key={a.name} className="dayv-line">
-                <CartoonIcon kind={accountKind(accountTypes.get(accountIdByName.get(a.name) ?? ''))} size={26} />
+                <CartoonIcon kind={accountKind(accountTypes.get(accountIdByName.get(a.name) ?? ''), a.name)} size={26} />
                 <span className="min-w-0 flex-1 truncate">{a.name}</span>
                 <b>{formatCurrency(a.total)}</b>
               </div>

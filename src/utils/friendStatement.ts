@@ -22,6 +22,8 @@ export interface StmtBill {
   /** True when the friend paid the bill. */
   paidByFriend: boolean;
   settled: boolean;
+  /** Part of `signed` already paid by a payment that wasn't tied to bills (same sign as `signed`). */
+  partPaid?: number;
   cat?: { name: string; icon: string };
   lines: { name: string; qty?: string; amount: number }[];
 }
@@ -35,7 +37,7 @@ export const localDay = (iso: string | Date) => {
 /** Every settled-or-open bill with this friend, newest first. Settlements are not bills. */
 export function billsWith(expenses: SharedExpense[], friendId: string): StmtBill[] {
   const covered = new Set(expenses.flatMap((e) => (e.isSettlement ? e.coveredExpenseIds ?? [] : [])));
-  return expenses
+  const bills = expenses
     .filter((e) => !e.isSettlement)
     .map((e): StmtBill | null => {
       const signed = round2(signedShare(e, friendId));
@@ -58,7 +60,33 @@ export function billsWith(expenses: SharedExpense[], friendId: string): StmtBill
     })
     .filter((b): b is StmtBill => !!b)
     .sort((a, b) => +new Date(b.date) - +new Date(a.date));
+  payOffOldest(bills, expenses, friendId);
+  return bills;
 }
+
+/**
+ * Payments recorded without picking bills ("paid ₹48,000" against the whole balance) lower the
+ * balance but name no bill. Spend them on the oldest open bills first: a bill they fully cover
+ * counts as settled, the first one they only partly cover carries `partPaid`.
+ */
+function payOffOldest(bills: StmtBill[], expenses: SharedExpense[], friendId: string) {
+  const pool = -sum(expenses
+    .filter((e) => e.isSettlement && !e.isTransfer && !(e.coveredExpenseIds?.length))
+    .map((e) => balanceContribution(e, friendId)));
+  if (Math.abs(pool) < 0.01) return;
+  let used = 0;
+  for (const b of [...bills].reverse()) {
+    if (b.settled) continue;
+    const next = round2(used + b.signed);
+    if (pool > 0 ? next <= pool + 0.005 : next >= pool - 0.005) { b.settled = true; used = next; continue; }
+    const left = round2(pool - used);
+    if (Math.sign(left) === Math.sign(b.signed) && Math.abs(left) >= 0.01) b.partPaid = left;
+    break;
+  }
+}
+
+/** What is still owed on a bill: its share less any part payment. */
+export const billLeft = (b: StmtBill) => round2(b.signed - (b.partPaid ?? 0));
 
 /** Bills grouped by calendar day, newest first, with each day's net (+ they owe you). */
 export function dayGroups(bills: StmtBill[]) {
@@ -77,7 +105,7 @@ export function dayGroups(bills: StmtBill[]) {
 export function reminderLines(bills: StmtBill[], owed: number): ShareLine[] {
   const lines: ShareLine[] = bills
     .filter((b) => !b.settled)
-    .map((b) => ({ name: b.label, how: b.signed > 0 ? 'your share' : 'you owe them', amount: b.signed }));
+    .map((b) => ({ name: b.label, how: b.partPaid ? 'left after part payment' : b.signed > 0 ? 'your share' : 'you owe them', amount: billLeft(b) }));
   const listed = sum(lines.map((l) => l.amount));
   if (Math.abs(owed - listed) >= 0.01) lines.push({ name: 'Part payments', how: 'already paid', amount: round2(owed - listed) });
   return lines;

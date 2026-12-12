@@ -16,6 +16,7 @@ import WatchlistPage from './pages/watchlist/WatchlistPage';
 import WishlistDashboard from './pages/wishlist/WishlistDashboard';
 import StockDetailPage from './pages/stocks/StockDetailPage';
 import Categories from './pages/Categories';
+import CategoryInsights from './pages/CategoryInsights';
 import Items from './pages/Items';
 import Personalization from './pages/Personalization';
 import Budget from './pages/Budget';
@@ -56,6 +57,7 @@ function App() {
             </Route>
             <Route path="/budget" element={<Budget />} />
             <Route path="/categories" element={<Categories />} />
+            <Route path="/categories/:id" element={<CategoryInsights />} />
             <Route path="/items" element={<Items />} />
             <Route path="/personalization" element={<Personalization />} />
           </Route>

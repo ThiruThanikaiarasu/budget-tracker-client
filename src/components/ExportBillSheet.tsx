@@ -52,7 +52,7 @@ export default function ExportBillSheet({ model, onClose }: { model: BillModel; 
     return `${slug(model.title)}-${slug(model.dateLabel)}${copy === 'full' ? '' : `-${slug(copyLabel(copy))}`}.pdf`;
   };
 
-  const makePdf = () => renderPdf(stageRef.current, fileName());
+  const makePdf = () => renderPdf(() => stageRef.current, fileName());
 
   const run = async (mode: 'download' | 'share') => {
     // A tab for browsers that can't download is opened now, inside the tap, or pop-up blockers refuse it later.

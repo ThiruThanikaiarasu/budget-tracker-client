@@ -40,6 +40,8 @@ export interface ItemPurchase {
   date: string;
   quantity?: number;
   unit?: string;
+  /** quantity in the unit group's base unit (g, ml, pcs), so 500 g and 1 kg compare. */
+  baseQuantity?: number;
   amount: number;
 }
 

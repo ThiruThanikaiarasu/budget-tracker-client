@@ -3,9 +3,12 @@ import { kindTint } from '../utils/cartoonKinds';
 
 // Every drawn icon from the cartoon handoff (64×64 viewBox), keyed by file name.
 const ICON_URLS = import.meta.glob('../assets/cartoon/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const ICONS: Record<string, string> = Object.fromEntries(
-  Object.entries(ICON_URLS).map(([path, url]) => [path.split('/').pop()!.replace('.svg', ''), url]),
-);
+// Brand logos (assets/brands/icici.svg → kind "brand-icici"), see utils/brands.ts.
+const BRAND_URLS = import.meta.glob('../assets/brands/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const ICONS: Record<string, string> = Object.fromEntries([
+  ...Object.entries(ICON_URLS).map(([path, url]) => [path.split('/').pop()!.replace('.svg', ''), url]),
+  ...Object.entries(BRAND_URLS).map(([path, url]) => [`brand-${path.split('/').pop()!.replace('.svg', '')}`, url]),
+]);
 
 // New icons named before their files land: until then, show what they used to.
 const STAND_IN: Record<string, string> = {

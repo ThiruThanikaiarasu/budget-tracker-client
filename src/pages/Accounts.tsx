@@ -137,7 +137,7 @@ function Accounts() {
         ) : (
           <div className="cartoon-grid">
             {accounts.map(account => {
-              const kind = accountKind(account.type);
+              const kind = accountKind(account.type, account.name);
               const dues = account.type === 'credit_card' && account.balance < 0;
               return (
                 <div key={account._id} className="cartoon-card account-card" style={{ opacity: account.isActive ? 1 : 0.5 }}>
@@ -243,7 +243,7 @@ function Accounts() {
               style={{ opacity: account.isActive ? 1 : 0.4 }}
             >
               {/* Icon circle */}
-              {renderAccountIcon(account.type, account.color, 48)}
+              {renderAccountIcon(account.type, account.color, 48, account.name)}
 
               {/* Name + balance */}
               <div className="flex-1 min-w-0">
@@ -450,7 +450,7 @@ function TransferModal({ open, onClose, onTransfer, accounts }: { open: boolean;
   const toId = watch('toAccountId');
   const amount = watch('amount');
   const source = accounts.find(a => a._id === fromId);
-  const accountItems = accounts.map(a => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 22) }));
+  const accountItems = accounts.map(a => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 22, a.name) }));
   const sameErr = fromId && toId && fromId === toId;
   const balanceErr = source && amount > 0 && amount > source.balance;
 

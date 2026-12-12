@@ -127,7 +127,7 @@ export default function RecurringFields({
                 placeholder="account"
                 ariaLabel="Paid from"
                 triggerClassName="rf-chip"
-                options={accounts.map((a) => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 18) }))}
+                options={accounts.map((a) => ({ value: a._id, label: a.name, hint: formatCurrency(a.balance), icon: renderAccountIcon(a.type, a.color, 18, a.name) }))}
               />
               on day
               <ThemedSelect

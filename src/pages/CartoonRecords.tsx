@@ -9,7 +9,7 @@ import api from '../api/axios';
 import { monthShort } from '../utils/tagMonth';
 import { tagVars } from '../utils/tagColor';
 import TagRibbon from '../components/TagRibbon';
-import { kindOf, titleOf } from '../utils/recordLook';
+import { kindOf, merchantKind, titleOf } from '../utils/recordLook';
 import RecurringBadge from '../components/RecurringBadge';
 import useRecurringInfo from '../hooks/useRecurringInfo';
 import CartoonIcon, { CartoonTile } from '../components/CartoonIcon';
@@ -59,7 +59,7 @@ export default function CartoonRecords({
   viewYear, viewMonth, onPrev, onNext,
   searchQuery, onSearch, debouncedSearch,
   categories, accounts, categoryFilter, onCategoryFilter, accountFilter, onAccountFilter,
-  totalExpense, totalIncome, recordCount,
+  totalExpense, totalIncome, totalSaved, recordCount,
   transactions, sortedDates, grouped, isLoading, isLoadingMore, sentinelRef,
   selectedId, onOpen, onOpenDay, openDayKey,
 }: {
@@ -69,11 +69,13 @@ export default function CartoonRecords({
   categoryFilter: string; onCategoryFilter: (id: string) => void;
   accountFilter: string; onAccountFilter: (id: string) => void;
   totalExpense: number; totalIncome: number; recordCount: number;
+  /** Put into "Counts as savings" categories (Sent home): not in Spent, but out of Net. */
+  totalSaved: number;
   transactions: Transaction[]; sortedDates: string[]; grouped: Record<string, Transaction[]>;
   isLoading: boolean; isLoadingMore: boolean; sentinelRef: RefObject<HTMLDivElement | null>;
   selectedId?: string; onOpen: (tx: Transaction) => void; onOpenDay: (dateKey: string) => void; openDayKey?: string | null;
 }) {
-  const net = totalIncome - totalExpense;
+  const net = totalIncome - totalExpense - totalSaved;
   const accountTypes = useMemo(() => new Map(accounts.map(a => [a._id, a.type])), [accounts]);
   const coverPct = totalExpense > 0 ? Math.round((totalIncome / totalExpense) * 100) : 0;
   const earnedWidth = totalExpense + totalIncome > 0 ? (totalIncome / (totalExpense + totalIncome)) * 100 : 0;
@@ -133,7 +135,8 @@ export default function CartoonRecords({
   }, [transactions, categories, categoryFilter]);
 
   const tiles = [
-    { key: 'spent', label: 'Spent', kind: 'shopping', node: <Amount value={totalExpense} />, long: totalExpense >= 10000 },
+    { key: 'spent', label: 'Spent', kind: 'shopping', node: <Amount value={totalExpense} />, long: totalExpense >= 10000,
+      note: totalSaved > 0 ? <>+ <Amount value={totalSaved} /> saved</> : null },
     { key: 'earned', label: 'Earned', kind: 'salary', node: <Amount value={totalIncome} />, long: totalIncome >= 10000 },
     { key: 'net', label: 'Net', kind: 'budgets', node: <Amount value={Math.abs(net)} prefix={net < 0 ? '−' : net > 0 ? '+' : ''} />, long: Math.abs(net) >= 10000 },
     { key: 'records', label: 'Records', kind: 'records', node: <>{recordCount}</>, long: false },
@@ -303,7 +306,7 @@ export default function CartoonRecords({
           triggerClassName="cartoon-chip cartoon-chip-dashed"
           options={[
             { value: '', label: 'All accounts', icon: <CartoonIcon kind="wallet" size={22} /> },
-            ...accounts.map(a => ({ value: a._id, label: a.name, icon: <CartoonIcon kind={accountKind(a.type)} size={22} /> })),
+            ...accounts.map(a => ({ value: a._id, label: a.name, icon: <CartoonIcon kind={accountKind(a.type, a.name)} size={22} /> })),
           ]}
         />
       </div>}
@@ -317,6 +320,7 @@ export default function CartoonRecords({
               <CartoonIcon kind={t.kind} size={30} />
             </div>
             <p className={`cartoon-stat-value ${t.long ? 'is-long' : ''}`}>{t.node}</p>
+            {'note' in t && t.note && <p className="cartoon-stat-note">{t.note}</p>}
           </div>
         ))}
       </div>
@@ -383,7 +387,7 @@ export default function CartoonRecords({
               const sharers = multiCat && tx.split ? ['You', ...tx.split.splits.map(sp => (typeof sp.friendId === 'string' ? sp.friendId : sp.friendId.name))] : [];
               const tags = (
                 <>
-                  {tx.merchant && <span className="cartoon-account"><CartoonIcon kind="shopping" size={16} />{tx.merchant}</span>}
+                  {tx.merchant && <span className="cartoon-account"><CartoonIcon kind={merchantKind(tx.merchant)} size={16} />{tx.merchant}</span>}
                   {tx.transferFriend && (
                     <span className="cartoon-account">
                       <CartoonIcon kind="face2" size={16} />
@@ -393,7 +397,7 @@ export default function CartoonRecords({
                   {tx.tagId && <TagRibbon tag={tx.tagId} />}
                   {tx.accountId ? (
                     <span className="cartoon-account">
-                      <CartoonIcon kind={accountKind(accountTypes.get(tx.accountId._id))} size={16} />
+                      <CartoonIcon kind={accountKind(accountTypes.get(tx.accountId._id), tx.accountId.name)} size={16} />
                       {tx.accountId.name}{tx.type === 'transfer' && tx.toAccountId ? ` → ${tx.toAccountId.name}` : ''}
                     </span>
                   ) : (
@@ -528,12 +532,12 @@ export default function CartoonRecords({
 // "🏛 SBI · 🙂 → Bala": the account first, then who else is involved, each with its icon.
 function subOf(tx: Transaction, accountTypes: Map<string, Account['type']>): ReactNode {
   const acct = (a?: { _id: string; name: string }) =>
-    a && <><CartoonIcon kind={accountKind(accountTypes.get(a._id))} size={15} />{a.name}</>;
+    a && <><CartoonIcon kind={accountKind(accountTypes.get(a._id), a.name)} size={15} />{a.name}</>;
   const parts: ReactNode[] = [];
   if (tx.type === 'transfer') {
     parts.push(<>{acct(tx.accountId)} → {tx.toAccountId?.name ?? '?'}</>);
   } else {
-    if (tx.merchant) parts.push(<><CartoonIcon kind="shopping" size={15} />{tx.merchant}</>);
+    if (tx.merchant) parts.push(<><CartoonIcon kind={merchantKind(tx.merchant)} size={15} />{tx.merchant}</>);
     if (tx.accountId) parts.push(acct(tx.accountId));
     else if (tx.paidByFriendId) parts.push(<><CartoonIcon kind="face2" size={15} />Paid by {tx.paidByFriendId.name}</>);
   }

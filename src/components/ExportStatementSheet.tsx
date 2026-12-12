@@ -62,7 +62,7 @@ export default function ExportStatementSheet({ friend, expenses, netLive, select
     setBusy(mode);
     try {
       const reused = !!ready && ready.sig === sig;
-      const file = reused ? ready!.file : await renderPdf(stageRef.current, fileName());
+      const file = reused ? ready!.file : await renderPdf(() => stageRef.current, fileName());
       if (mode === 'download' && !reused && !tab && navigator.userActivation && !navigator.userActivation.isActive) {
         setReady({ file, sig });
         toast('PDF is ready — tap Save PDF', { duration: 6000 });

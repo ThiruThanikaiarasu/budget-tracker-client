@@ -25,6 +25,8 @@ export interface MonthAnalysis {
   byDay: { date: string; total: number }[];
   merchants: AnalysisMerchant[]; extras: AnalysisExtra[]; categories: AnalysisCategory[]; items: AnalysisItem[];
   trend: { month: string; spent: number; items: number; fees: number; discounts: number; bills: number }[];
+  /** Set aside in "Counts as savings" categories (Sent home); not part of any total above. */
+  saved?: { total: number; prev: number; categories: { id: string; name: string; icon: string; total: number }[] };
   insights: AnalysisInsight[];
 }
 

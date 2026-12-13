@@ -3738,7 +3738,6 @@ function TransactionModal({
               setExtraLines((ls) => ls.filter((l) => l.key !== line.key));
             },
           }))}
-          {billSection}
           {unusedCategories.length > 0 && (
             <div>
               <p className="tx-label block text-[10px] uppercase tracking-wider mb-2" style={{ color: 'var(--c-muted)' }}>Add another category</p>
@@ -3759,6 +3758,8 @@ function TransactionModal({
               )}
             </div>
           )}
+          {/* Fees and discounts apply to every category above, so the bill card comes after them all. */}
+          {billSection}
           {multi && <p className="text-[11px]" style={{ color: 'var(--c-muted)' }}>Total ₹{multiTotal} — one payment, split across these categories.</p>}
           {errors.categoryId && <p className="text-xs" style={{ color: 'var(--c-expense)' }}>{errors.categoryId.message}</p>}
         </div>

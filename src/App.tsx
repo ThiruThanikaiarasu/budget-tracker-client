@@ -18,6 +18,7 @@ import StockDetailPage from './pages/stocks/StockDetailPage';
 import Categories from './pages/Categories';
 import CategoryInsights from './pages/CategoryInsights';
 import Items from './pages/Items';
+import Prices from './pages/Prices';
 import Personalization from './pages/Personalization';
 import Budget from './pages/Budget';
 import Login from './pages/Login';
@@ -59,6 +60,7 @@ function App() {
             <Route path="/categories" element={<Categories />} />
             <Route path="/categories/:id" element={<CategoryInsights />} />
             <Route path="/items" element={<Items />} />
+            <Route path="/prices" element={<Prices />} />
             <Route path="/personalization" element={<Personalization />} />
           </Route>
         </Route>

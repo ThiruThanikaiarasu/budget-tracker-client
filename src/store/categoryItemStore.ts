@@ -16,6 +16,8 @@ export interface CategoryItem {
   defaultQuantity?: number;
   /** Item-specific quick values replacing the group's for a unit. */
   presetOverrides?: { unitId: string; values: number[] }[];
+  /** Shown instead of the base unit: "2 pack" rather than "2 pcs" (lowercase). */
+  countSuffix?: string;
   /** Legacy free-text unit (pre unit groups); the server migrates it. */
   unit?: string;
   /** Listed in the transaction form's item picker; absent on older items = true. */
@@ -43,6 +45,8 @@ export interface ItemPurchase {
   /** quantity in the unit group's base unit (g, ml, pcs), so 500 g and 1 kg compare. */
   baseQuantity?: number;
   amount: number;
+  /** Where it was bought (the bill's merchant), when recorded. */
+  merchant?: string;
 }
 
 /** Fetch every purchase of an item, newest first (not cached — always fresh). */
@@ -77,6 +81,8 @@ export interface CategoryItemFormData {
   defaultUnitId?: string;
   defaultQuantity?: number;
   presetOverrides?: { unitId: string; values: number[] }[];
+  /** `null` clears it. */
+  countSuffix?: string | null;
   /** `null` clears the schedule, absent leaves it. */
   recurring?: RecurringInput | null;
 }

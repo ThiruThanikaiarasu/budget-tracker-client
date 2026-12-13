@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type CategoryItem, type CategoryItemFormData } from '../store/categoryItemStore';
-import useUnitGroupStore, { presetsFor, type Unit } from '../store/unitGroupStore';
+import useUnitGroupStore, { presetsFor, takesSuffix, withSuffix, type Unit } from '../store/unitGroupStore';
 import { normalizeName } from '../utils/normalizeName';
 import { itemKind } from '../utils/cartoonKinds';
 import CartoonIcon from './CartoonIcon';
@@ -11,7 +11,8 @@ import { recurringValid, toRecurringInput, type RecurringConfig, type RecurringI
 
 /**
  * Item form: name, how it's measured (unit group), which of the group's units
- * it uses, its default quantity, and optional item-specific quick values.
+ * it uses, what to call a count ("pack" instead of "pcs"), its default
+ * quantity, and optional item-specific quick values.
  * Flags a duplicate name (case/space-insensitive) before saving.
  */
 export default function ItemFields({
@@ -33,12 +34,17 @@ export default function ItemFields({
    */
   card?: { meta?: string };
 }) {
-  const { groups, loaded, fetchGroups } = useUnitGroupStore();
+  const { groups, loaded, fetchGroups, rememberSuffix, forgetSuffix } = useUnitGroupStore();
   useEffect(() => { if (!loaded) fetchGroups(); }, [loaded, fetchGroups]);
 
   const [name, setName] = useState(initial?.name ?? '');
   const [groupId, setGroupId] = useState(initial?.unitGroupId ?? '');
-  const group = groups.find((g) => g._id === groupId);
+  const rawGroup = groups.find((g) => g._id === groupId);
+  // Count items can call their pieces something else ("pack"); lowercase, like the server keeps it.
+  const [suffix, setSuffix] = useState(initial?.countSuffix ?? '');
+  const cleanSuffix = suffix.trim().toLowerCase().replace(/\s+/g, ' ');
+  const offersSuffix = takesSuffix(rawGroup);
+  const group = rawGroup && { ...rawGroup, units: withSuffix(rawGroup.units, offersSuffix ? cleanSuffix : undefined) };
   // Empty = every unit in the group (matches the server's convention).
   const [allowedIds, setAllowedIds] = useState<string[]>(initial?.allowedUnitIds ?? []);
   const [defaultUnitId, setDefaultUnitId] = useState(initial?.defaultUnitId);
@@ -75,6 +81,7 @@ export default function ItemFields({
 
   const pickGroup = (id: string) => {
     setGroupId(id);
+    setSuffix('');
     setAllowedIds([]);
     setOverrides({});
     const first = groups.find((g) => g._id === id)?.units[0];
@@ -101,9 +108,11 @@ export default function ItemFields({
         defaultUnitId: group ? (allowedUnits.find((u) => u._id === defaultUnitId) ?? allowedUnits[0])?._id : undefined,
         defaultQuantity: defaultQty,
         presetOverrides: group ? effectiveOverrides : undefined,
+        countSuffix: offersSuffix && cleanSuffix ? cleanSuffix : null,
         recurring,
       });
-      setName(''); setDefaultQty(undefined); setRecurring(null);
+      if (offersSuffix && cleanSuffix && group) rememberSuffix(group._id, cleanSuffix);
+      setName(''); setDefaultQty(undefined); setRecurring(null); setSuffix('');
     } catch { /* toast shown by the store */ }
     setSaving(false);
   };
@@ -188,6 +197,37 @@ export default function ItemFields({
           </div>
         </div>
       )}
+
+      {group && offersSuffix && (() => {
+        const base = rawGroup?.units.find((u) => u.factor === 1)?.name ?? 'pcs';
+        const saved = (rawGroup?.suffixes ?? []).filter((s) => s !== cleanSuffix && s.startsWith(cleanSuffix));
+        return (
+          <div>
+            <span className={sectionLabel} style={{ color: 'var(--c-muted)' }}>Call it</span>
+            <input
+              value={suffix}
+              onChange={(e) => setSuffix(e.target.value.toLowerCase())}
+              placeholder={`${base} (or pack, plate, cup…)`}
+              className="t-input w-full text-sm"
+              aria-label={`Name instead of ${base}`}
+              maxLength={20}
+            />
+            {saved.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                {saved.map((s) => (
+                  <span key={s} className="text-xs rounded-full inline-flex items-center" style={chip(false)}>
+                    <button type="button" className="pl-3 pr-1 py-1" onClick={() => setSuffix(s)}>{s}</button>
+                    <button type="button" className="pr-2 py-1 opacity-60" onClick={() => forgetSuffix(rawGroup!._id, s)} aria-label={`Forget ${s}`}>✕</button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="text-[10px] mt-1" style={{ color: 'var(--c-muted)' }}>
+              {cleanSuffix ? `Shows as “2 ${cleanSuffix}” instead of “2 ${base}”.` : `Empty keeps “${base}”. New names are saved for next time.`}
+            </p>
+          </div>
+        );
+      })()}
 
       {(!card || group) && <div>
         <span className={sectionLabel} style={{ color: 'var(--c-muted)' }}>Default quantity</span>

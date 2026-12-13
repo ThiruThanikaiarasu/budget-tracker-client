@@ -17,6 +17,8 @@ export interface UnitGroup {
   _id: string;
   name: string;
   units: Unit[];
+  /** Names used in place of the base unit on items ("pack"), offered again next time. */
+  suffixes?: string[];
 }
 
 export interface UnitGroupFormData {
@@ -31,6 +33,9 @@ interface UnitGroupState {
   createGroup: (data: UnitGroupFormData) => Promise<void>;
   updateGroup: (id: string, data: UnitGroupFormData) => Promise<void>;
   deleteGroup: (id: string) => Promise<void>;
+  /** Local only: the server remembers a suffix when an item using it is saved. */
+  rememberSuffix: (id: string, suffix: string) => void;
+  forgetSuffix: (id: string, suffix: string) => Promise<void>;
 }
 
 // The server seeds Weight / Volume / Count on the first fetch.
@@ -79,6 +84,21 @@ const useUnitGroupStore = create<UnitGroupState>((set) => ({
       throw error;
     }
   },
+
+  rememberSuffix: (id, suffix) =>
+    set((state) => ({
+      groups: state.groups.map((g) =>
+        g._id === id && !(g.suffixes ?? []).includes(suffix) ? { ...g, suffixes: [...(g.suffixes ?? []), suffix] } : g),
+    })),
+
+  forgetSuffix: async (id, suffix) => {
+    try {
+      const { data } = await api.delete(`/unit-groups/${id}/suffixes/${encodeURIComponent(suffix)}`);
+      set((state) => ({ groups: state.groups.map((g) => (g._id === id ? data.group : g)) }));
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to remove');
+    }
+  },
 }));
 
 // ── Item ↔ unit helpers ───────────────────────────────────────────────
@@ -87,12 +107,19 @@ export function groupOf(item: Pick<CategoryItem, 'unitGroupId'>, groups: UnitGro
   return item.unitGroupId ? groups.find((g) => g._id === item.unitGroupId) : undefined;
 }
 
+/** The Count group is the one that offers a suffix ("pack" instead of "pcs"). */
+export const takesSuffix = (group: UnitGroup | undefined) => group?.name.trim().toLowerCase() === 'count';
+
+/** The base unit (factor 1) renamed to the item's suffix, if it has one. */
+export const withSuffix = (units: Unit[], suffix: string | undefined): Unit[] =>
+  suffix ? units.map((u) => (u.factor === 1 ? { ...u, name: suffix } : u)) : units;
+
 /** Units offered for an item: its allowed subset, or the whole group. */
-export function unitsFor(item: Pick<CategoryItem, 'unitGroupId' | 'allowedUnitIds'>, groups: UnitGroup[]): Unit[] {
+export function unitsFor(item: Pick<CategoryItem, 'unitGroupId' | 'allowedUnitIds' | 'countSuffix'>, groups: UnitGroup[]): Unit[] {
   const group = groupOf(item, groups);
   if (!group) return [];
   const allowed = item.allowedUnitIds;
-  return allowed && allowed.length > 0 ? group.units.filter((u) => allowed.includes(u._id)) : group.units;
+  return withSuffix(allowed && allowed.length > 0 ? group.units.filter((u) => allowed.includes(u._id)) : group.units, item.countSuffix);
 }
 
 /** Quick values for one unit of an item: the item's override, else the group's. */
